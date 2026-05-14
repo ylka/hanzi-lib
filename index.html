@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>汉字拆解展示</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f5f5f5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 30px 20px;
+      min-height: 100vh;
+    }
+    .header { text-align: center; margin-bottom: 30px; }
+    .header h1 { font-size: 24px; color: #333; }
+    .header .info { color: #888; font-size: 13px; margin-top: 6px; }
+    .nav {
+      display: flex; gap: 12px; align-items: center; margin-bottom: 30px;
+    }
+    .nav button {
+      padding: 8px 20px; font-size: 15px; border: none; border-radius: 6px;
+      cursor: pointer; background: #4a90d9; color: white; transition: background 0.2s;
+    }
+    .nav button:hover { background: #357abd; }
+    .nav button:disabled { background: #ccc; cursor: not-allowed; }
+    .nav .counter { font-size: 14px; color: #666; min-width: 80px; text-align: center; }
+    .card {
+      background: white; border-radius: 12px; padding: 30px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08); max-width: 900px; width: 100%;
+    }
+    .char-header {
+      display: flex; align-items: baseline; gap: 16px;
+      margin-bottom: 20px; border-bottom: 1px solid #eee; padding-bottom: 16px;
+    }
+    .char-header .char { font-size: 48px; color: #333; }
+    .char-header .pinyin { font-size: 20px; color: #e74c3c; }
+    .char-header .structure { font-size: 14px; color: #888; }
+    .components-row {
+      display: flex; gap: 20px; align-items: center;
+      justify-content: center; flex-wrap: wrap; margin-top: 20px;
+    }
+    .comp-card {
+      text-align: center; padding: 16px; background: #fafafa;
+      border-radius: 8px; border: 1px solid #eee;
+    }
+    .comp-card .label { font-size: 12px; color: #999; margin-bottom: 8px; }
+    .comp-card svg { display: block; margin: 0 auto; border-radius: 4px; }
+    .comp-card .comp-name { margin-top: 8px; font-size: 13px; color: #555; }
+    .comp-card .comp-char { font-size: 20px; color: #333; margin-top: 4px; }
+    .plus { font-size: 28px; color: #ccc; }
+    .equals { font-size: 28px; color: #ccc; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>汉字拆解展示</h1>
+    <div class="info">基于 hanzi-writer-data + cjkvi-ids</div>
+  </div>
+  <div class="nav">
+    <button id="prevBtn" onclick="prev()">上一个</button>
+    <span class="counter" id="counter">-</span>
+    <button id="nextBtn" onclick="next()">下一个</button>
+  </div>
+  <div class="card" id="card"></div>
+
+  <script src="output/hanzi_dict.js?v=1"></script>
+  <script src="output/components_all.js?v=1"></script>
+  <script>
+    const charList = Object.keys(HANZI_DICT);
+    let currentIndex = 0;
+
+    const COLORS = ['#e74c3c','#e67e22','#f39c12','#27ae60','#2980b9','#8e44ad','#16a085','#d35400','#c0392b','#2c3e50','#1abc9c','#9b59b6','#34495e','#e91e63','#00bcd4','#ff9800','#795548','#607d8b','#3f51b5','#009688'];
+    const STRUCTURE_NAMES = {
+      '⿰':'左右结构','⿱':'上下结构','⿲':'左中右结构','⿳':'上中下结构',
+      '⿴':'全包围','⿵':'上三包围','⿶':'下三包围','⿷':'左三包围',
+      '⿸':'左上包围','⿹':'右上包围','⿺':'左下包围','⿻':'重叠结构'
+    };
+
+    function createSVG(strokes, size, colors) {
+      const ns = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(ns, 'svg');
+      svg.setAttribute('width', size);
+      svg.setAttribute('height', size);
+      svg.setAttribute('viewBox', '0 0 1024 1024');
+      const g = document.createElementNS(ns, 'g');
+      g.setAttribute('transform', 'scale(1,-1) translate(0,-900)');
+      strokes.forEach((d, i) => {
+        const path = document.createElementNS(ns, 'path');
+        path.setAttribute('d', d);
+        path.setAttribute('fill', colors[i % colors.length]);
+        g.appendChild(path);
+      });
+      svg.appendChild(g);
+      return svg;
+    }
+
+    function getCompData(char, position) {
+      return COMPONENTS_DATA[char + '-' + position] || null;
+    }
+
+    function render() {
+      const char = charList[currentIndex];
+      const info = HANZI_DICT[char];
+      const card = document.getElementById('card');
+
+      // 更新 URL hash
+      history.replaceState(null, '', '#' + char);
+
+      document.getElementById('counter').textContent = (currentIndex + 1) + ' / ' + charList.length;
+      document.getElementById('prevBtn').disabled = currentIndex === 0;
+      document.getElementById('nextBtn').disabled = currentIndex === charList.length - 1;
+
+      const structName = STRUCTURE_NAMES[info.structure] || info.structure;
+
+      // Build DOM
+      card.innerHTML = '';
+
+      // Header
+      const header = document.createElement('div');
+      header.className = 'char-header';
+      header.innerHTML = '<span class="char">' + char + '</span>'
+        + '<span class="pinyin">' + (info.pinyin || '') + '</span>'
+        + '<span class="structure">' + structName + ' ' + info.structure + '</span>';
+      card.appendChild(header);
+
+      // Components row
+      const row = document.createElement('div');
+      row.className = 'components-row';
+
+      const allStrokes = [];
+      const allColors = [];
+
+      for (let i = 0; i < info.components.length; i++) {
+        const comp = info.components[i];
+        const compData = getCompData(char, comp.position);
+        const baseColor = COLORS[(i * 3) % COLORS.length];
+
+        if (i > 0) {
+          const plus = document.createElement('span');
+          plus.className = 'plus';
+          plus.textContent = '+';
+          row.appendChild(plus);
+        }
+
+        const compCard = document.createElement('div');
+        compCard.className = 'comp-card';
+        compCard.innerHTML = '<div class="label">' + comp.position + '</div>';
+
+        if (compData && compData.strokes) {
+          const colors = compData.strokes.map((_, si) => COLORS[(i * 3 + si) % COLORS.length]);
+          compCard.appendChild(createSVG(compData.strokes, 120, colors));
+          compData.strokes.forEach((s, si) => {
+            allStrokes.push(s);
+            allColors.push(baseColor);
+          });
+        } else {
+          const ph = document.createElement('div');
+          ph.style.cssText = 'width:120px;height:120px;display:flex;align-items:center;justify-content:center;font-size:48px;color:#333;background:#f0f0f0;border-radius:4px;';
+          ph.textContent = comp.char;
+          compCard.appendChild(ph);
+        }
+
+        compCard.innerHTML += '<div class="comp-name">' + comp.name + '</div>'
+          + '<div class="comp-char">' + comp.char + '</div>';
+        row.appendChild(compCard);
+      }
+
+      // Equals + full char
+      const eq = document.createElement('span');
+      eq.className = 'equals';
+      eq.textContent = '=';
+      row.appendChild(eq);
+
+      const fullCard = document.createElement('div');
+      fullCard.className = 'comp-card';
+      fullCard.innerHTML = '<div class="label">完整</div>';
+      if (allStrokes.length > 0) {
+        fullCard.appendChild(createSVG(allStrokes, 120, allColors));
+      } else {
+        const ph = document.createElement('div');
+        ph.style.cssText = 'width:120px;height:120px;display:flex;align-items:center;justify-content:center;font-size:48px;color:#333;background:#f0f0f0;border-radius:4px;';
+        ph.textContent = char;
+        fullCard.appendChild(ph);
+      }
+      row.appendChild(fullCard);
+
+      card.appendChild(row);
+    }
+
+    function next() { if (currentIndex < charList.length - 1) { currentIndex++; render(); } }
+    function prev() { if (currentIndex > 0) { currentIndex--; render(); } }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); next(); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); prev(); }
+    });
+
+    // 从 URL hash 定位初始字
+    function initFromHash() {
+      const hash = decodeURIComponent(location.hash.slice(1));
+      if (hash) {
+        const idx = charList.indexOf(hash);
+        if (idx >= 0) currentIndex = idx;
+      }
+    }
+
+    initFromHash();
+    render();
+
+    // 监听浏览器前进后退
+    window.addEventListener('hashchange', () => {
+      const hash = decodeURIComponent(location.hash.slice(1));
+      const idx = charList.indexOf(hash);
+      if (idx >= 0 && idx !== currentIndex) {
+        currentIndex = idx;
+        render();
+      }
+    });
+  </script>
+</body>
+</html>

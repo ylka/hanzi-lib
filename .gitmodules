@@ -1,0 +1,3 @@
+[submodule "writer_data"]
+	path = writer_data
+	url = https://github.com/chanind/hanzi-writer-data.git
